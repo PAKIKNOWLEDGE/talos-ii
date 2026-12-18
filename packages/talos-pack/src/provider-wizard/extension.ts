@@ -1,5 +1,5 @@
 // /provider add wizard -> write models.json -> registerProvider.
-import { writeProvider } from "./store.js";
+import { writeProvider } from "./store.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
