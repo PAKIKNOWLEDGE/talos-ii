@@ -1,0 +1,22 @@
+{
+  "name": "@pakiknowledge/talos",
+  "version": "1.0.0",
+  "description": "Talos II — thin pi-based distribution. CLI wrapper over pi-coding-agent.",
+  "type": "module",
+  "private": false,
+  "bin": {
+    "talos": "./bin/talos.mjs"
+  },
+  "piConfig": {
+    "name": "talos",
+    "configDir": ".talos"
+  },
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@pakiknowledge/talos-pack": "workspace:*"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "license": "MIT"
+}

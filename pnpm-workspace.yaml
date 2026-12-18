@@ -1,0 +1,6 @@
+allowBuilds:
+  protobufjs: set this to true or false
+onlyBuiltDependencies: []
+packages:
+  - 'packages/*'
+  - 'packages/talos-pack/*'

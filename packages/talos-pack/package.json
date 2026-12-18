@@ -1,0 +1,32 @@
+{
+  "name": "@pakiknowledge/talos-pack",
+  "version": "0.1.0",
+  "description": "Talos II capability pack: permission-judge, provider-wizard, web-search.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js",
+    "./permission-judge": "./dist/permission-judge/index.js",
+    "./provider-wizard": "./dist/provider-wizard/index.js",
+    "./web-search": "./dist/web-search/index.js"
+  },
+  "pi": {
+    "extensions": [
+      "./dist/permission-judge/index.js",
+      "./dist/provider-wizard/index.js",
+      "./dist/web-search/index.js"
+    ],
+    "prompts": "./prompts",
+    "themes": "./themes"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "1.10.0"
+  },
+  "dependencies": {
+    "typebox": "1.3.27"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "license": "MIT"
+}
