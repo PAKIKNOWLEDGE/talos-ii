@@ -10,7 +10,8 @@
   "scripts": {
     "dev:start": "node scripts/dev-start.mjs",
     "check": "node scripts/dev-start.mjs --check",
-    "pack:build": "node scripts/build-pack.mjs"
+    "pack:build": "node scripts/build-pack.mjs",
+    "test:pack": "node packages/talos-pack/test/run-tests.mjs"
   },
   "devDependencies": {
     "typescript": "5.6.3"

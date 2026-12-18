@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "Talos II capability pack: permission-judge, provider-wizard, web-search.",
   "type": "module",
+  "scripts": {
+    "test": "node test/run-tests.mjs"
+  },
   "main": "./dist/index.js",
   "exports": {
     ".": "./dist/index.js",

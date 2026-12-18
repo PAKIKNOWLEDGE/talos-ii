@@ -1,65 +1,28 @@
-# Upstream policy (Talos II)
+# Talos 稳定发行策略
 
-## What Talos II is
+Talos 决定何时升级。使用 pi 扩展是内部实现方式，独立 npm 发行是交付方式，两者不冲突。
 
-Talos II is a **thin wrapper distribution over pi**, not a fork. There is no
-vendored or modified copy of pi's source in this repo.
+## 维护边界
 
-- `packages/talos-cli` (`@pakiknowledge/talos`, bin `talos`) is a small
-  Node launcher (`bin/talos.mjs`). It sets identity/environment variables,
-  registers the pack extensions with pi's `-e` flag, and `spawnSync`s pi's
-  own bundled CLI (`dist/bundle/cli.js` inside the installed
-  `@earendil-works/pi-coding-agent` package).
-- `packages/talos-pack` (`@pakiknowledge/talos-pack`) holds the three
-  capabilities as pi extensions: permission-judge, provider-wizard,
-  web-search.
-- `pi-ai` / `pi-agent-core` / `pi-tui` are consumed from npm via
-  `@earendil-works/pi-coding-agent`, never vendored.
+- 当前 `packages/talos-cli` 固定 `@earendil-works/pi-coding-agent@1.10.0`；`packages/talos-pack` 的 peer 版本同步。CLI 委托 pi 的 `dist/bundle/cli.js`，以三个显式 `-e` 路径加载预编译扩展。当前没有 vendored pi 源码。
+- pi 提供通用 Agent、模型运行时、会话和终端。Talos 负责授权语义、网关体验、搜索策略、启动与更新。先用公开 API；若无法保证执行前拦截或加载器被实测证明是瓶颈，才评审局部补丁或宿主 fork。补丁需注明证据、维护成本和移除条件。
+- `origin` 是 Talos 产品仓；`upstream` 的 pi-mono 用于查阅变更。当前架构升级 npm 依赖，不把整棵上游历史合入产品仓。旧 Talos 只读参考，不再同步 MiniMax。
 
-## Frozen baseline
+## 升级与回退
 
-- pi version is **frozen at `1.10.0`**. This is pinned in
-  `packages/talos-cli/package.json` (`"@earendil-works/pi-coding-agent": "1.10.0"`)
-  and mirrored as `peerDependencies` in `packages/talos-pack/package.json`.
-  Do not float to a newer pi in normal development.
-- The wrapper's extension loading relies on pi's `-e <extension>` CLI flag
-  and the bundled `dist/bundle/cli.js` entry; a pi upgrade must re-validate
-  both still exist.
+1. 周期性评审上游发行说明，允许跳过版本。紧急安全修复单独评审，不等常规窗口。日常安装或更新不能隐式跟随 pi 最新版。
+2. 在 `sync/pi-x.y.z` 提 PR，记录升级理由、接口变化、影响面和回退办法。一起检查 CLI 精确版本、pack peer、锁文件、运行入口和配置兼容性。
+3. 用候选发行物验证真实扩展加载、权限在工具执行前生效、拒绝无副作用、BYOK 保存和重启、搜索降级、数据隔离、启动耗时。不能只检查命令存在。权限失效或无声绕过时拒绝升级。
+4. 用户批准后独立发布 Talos 版本，记录对应 pi 版本。保留上一稳定制品；涉及配置变更时先证明旧版可读或可恢复。失败则留在原稳定版。
 
-## Current git state (as of writing)
+精确依赖只固定直接基线。仓库的 pnpm 锁文件不自动约束 npm 用户的全部传递依赖。发布前必须在没有工作区链接、没有全局 pi 的隔离环境安装实际制品，验证依赖解析、三个入口和更新目标。当前启动器依赖相邻目录布局，不能据工作区成功推断 npm 分发可用。
 
-Read from the repo itself — do not invent tags or remotes:
+## 启动策略
 
-```bash
-git tag           # (none)
-git remote -v     # origin: https://github.com/PAKIKNOWLEDGE/talos-ii.git
-                  # upstream: https://github.com/earendil-works/pi-mono.git
-```
+- 权限保护必须先于任何受管工具执行就绪。初始化失败要明确阻止受保护的执行，不允许以“启动更快”为由绕过。搜索和网关功能只在启动注册入口，重依赖、探测、网络操作延迟到首次使用。
+- 区分加载模块、运行扩展工厂、会话初始化与可交互时间。在相同机器、配置、目录及网络条件下，分别比较冻结 pi、仅内置 pack、额外扩展组合的冷启动与热启动，记录首个可交互时刻和权限就绪时刻。首版目标为内置组合不超过裸基线的 1.5 倍，尚无实测结论。
+- 用慢初始化与不返回的扩展验证故障路径。异步超时不能消除同步阻塞；先定位再决定是否隔离或改宿主。pi 的 `--no-extensions` 不会跳过显式 `-e`，不是绕开内置 pack 的恢复开关。
 
-- No tags exist yet (in particular, no `talos-base-pi-*` tag — that label is
-  not in use; the frozen version is recorded in `package.json`).
-- `upstream` points at `earendil-works/pi-mono` for reference/sync; `origin`
-  is this repo's own remote. Talos II is a standalone repo, not a GitHub fork.
+## 本地检查的边界
 
-## Upgrade rhythm (periodic review, PR-based)
-
-Talos II does **not** track daily pi releases. Upgrades are deliberate:
-
-1. Open a `sync/pi-x.y.z` branch.
-2. Bump the pinned `@earendil-works/pi-coding-agent` version in
-   `packages/talos-cli/package.json` (and the `peerDependencies` pin in
-   `packages/talos-pack/package.json`) to the target pi version.
-3. Re-run the smoke checks (below) and adapt the wrapper only where pi's CLI
-   surface changed (env names, `-e` flag, bundled entry path).
-4. Merge to `main` only after the checks pass; keep the pack's three
-   capabilities working against the new pi.
-
-## Executable checks (no model, no paid API)
-
-```bash
-node scripts/dev-start.mjs --check   # talos --version / --help + pack dist present
-node packages/talos-cli/bin/talos.mjs --version   # prints the pinned pi version
-```
-
-Publishing to npm/GitHub is out of scope for this policy; local install is
-`node scripts/install-local.mjs`.
+`node scripts/build-pack.mjs` 生成 pack；`node scripts/dev-start.mjs --check` 只看版本、帮助退出状态和三个构建入口是否存在。两者都不能证明工具受控、模型可用、启动性能或全局安装成功。

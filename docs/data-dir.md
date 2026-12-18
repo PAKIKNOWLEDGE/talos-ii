@@ -2,10 +2,9 @@
 
 ## Rule
 
-All Talos II runtime state lives under one directory: `~/.talos/agent`.
-Nothing in this repo's code writes to the npm prefix, the workspace repo, or
-`~/.pi` at runtime. (Build/install scripts are the exception — see "Repo-side
-paths" below.)
+The default root for Talos configuration and sessions is `~/.talos/agent`.
+This is a distribution default, not a filesystem sandbox. Existing overrides
+can redirect state; verify both config and session paths when testing isolation.
 
 ## Runtime paths: purpose and writer
 
@@ -46,9 +45,11 @@ Notes:
   `~/.talos/agent`, in that order.
 - Version check and telemetry are off by default; self-update (if pi's update
   path is invoked) reinstalls the Talos package, not `pi`.
-- No data migration: Talos v1 home data (`~/.talos` v1 files, old Talos-CLI
-  repo) was cleared manually during the rewrite; Talos II does not read it.
-  The repo code itself does not read or delete v1 data.
+- Config and session directories have independent defaults. Setting only the
+  config root does not relocate sessions. Conflicting `TALOS_*` and `PI_*`
+  values may send the wizard and pi to different locations.
+- No v1 data migration. The old Talos-CLI source repository is read-only
+  reference material, not a data directory or a cleanup target.
 
 ## Repo-side paths (not runtime state)
 

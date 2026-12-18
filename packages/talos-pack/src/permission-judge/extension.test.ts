@@ -2,10 +2,19 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { chooseJudgeModel, createPermissionJudgeExtension } from "./extension.ts";
 
-function fakeCtx(confirmImpl = true) {
+function fakeCtx(selectChoice = "Allow once") {
   const calls = [];
   return {
     ctx: {
+      hasUI: true,
+      cwd: process.cwd(),
+      ui: {
+        select: async (_title: string, options: string[]) =>
+          options.find((option) => option.startsWith(selectChoice)) ?? selectChoice,
+        input: async () => undefined,
+        notify: async () => undefined,
+        setStatus: () => undefined,
+      },
       modelRegistry: {
         getAvailable() {
           return [
@@ -22,7 +31,6 @@ function fakeCtx(confirmImpl = true) {
           return { content: [{ text: '{"decision":"allow","reason":"ok"}' }] };
         },
       },
-      ui: { confirm: async () => confirmImpl, notify: async () => undefined },
     },
     calls,
   };
@@ -48,7 +56,7 @@ describe("permission-judge with registry judge", () => {
   });
 
   it("judge ask prompts user; deny persists", async () => {
-    const { ctx, calls } = fakeCtx(false);
+    const { ctx, calls } = fakeCtx("Deny for this session");
     ctx.modelRegistry.complete = async (model, context) => {
       calls.push({ model, context });
       return { content: [{ text: '{"decision":"ask","reason":"need check"}' }] };

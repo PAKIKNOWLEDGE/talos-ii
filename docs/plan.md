@@ -1,119 +1,52 @@
-# Talos II 实施计划（当前状态版）
+# Talos II：产品定位与实施计划
 
-> 状态：**已落地骨架与三扩展最小可跑核，进入验证与补齐阶段**
-> 仓库：`C:\DEV\develop\talos-ii`，分支 `main`（HEAD `923ea62`，另有未跟踪文件 `packages/talos-pack/test-conformance.mjs`）
-> 远端：`origin` = `github.com/PAKIKNOWLEDGE/talos-ii`；`upstream` = `github.com/earendil-works/pi-mono`；**当前无 git tag**
-> 更新日期：2026-12-18
+Talos 是个人开发者能长期维护的稳定 Coding Agent 发行版。重写源于无力持续维护 MiniMax 衍生宿主，而非需要重做 pi。pi 承担通用能力，Talos 决定何时升级，并补齐实际工作中反复出现的缺口。
 
-## 1. 定位（已拍板，含一次形态修正）
+**第一目标：即使执行模型指令遵循差，用户也不用反复重申边界。** 一件事情技术上安全，不代表用户授权了它。第二目标是日常使用省事：交互接网关，可靠搜索，一次安装，不必自己拼装扩展或追上游发版。
 
-- **新仓从零开始**：不复用 `Talos-CLI` 的 fork 关系、历史、包名。旧仓只作行为参考，不迁移数据。
-- **形态修正（重要）**：当前实现**不是真源码 fork**，不是把 `packages/coding-agent` 改名复制进仓。实际形态是
-  **CLI wrapper + 依赖已发布的 pi 包 + `talos-pack` 扩展包**：
-  - `packages/talos-cli`（`@pakiknowledge/talos`，`bin.talos`）依赖 `@earendil-works/pi-coding-agent@1.10.0`（精确 pin），
-    运行时设置 Talos 身份环境变量后委托给 pi 的 `dist/bundle/cli.js`，并以 `-e` 注入三个 pack 扩展。
-  - `packages/talos-pack`（`@pakiknowledge/talos-pack`）一次承载 permission-judge、provider-wizard、web-search，
-    预编译到 `dist/` 后由 pi 以单个 package 加载。
-  - 因此文档中“薄 fork”一词只可理解为**薄 wrapper**：不改 pi-ai / pi-agent-core / pi-tui 源码，不复制 coding-agent 源码。
-- **数据目录**：全部状态在 `~/.talos/agent`（`TALOS_CODING_AGENT_DIR` 为主，`PI_CODING_AGENT_DIR` 镜像兼容，见 `docs/data-dir.md`）。
-- **数据迁移：明确不做**。旧 Talos v1 的 `~/.talos` 与 `Talos-CLI` 仓库保持只读参考，不自动迁移。
+## 已决定的取舍
 
-## 2. 为什么 Talos 不跟 pi 每日更新
+- npm 产品目标：安装 Talos 即可用 `talos`，不要求先装 pi 或手工装扩展。默认数据根 `~/.talos/agent`，独立版本和更新渠道。当前 CLI 清单是 `@pakiknowledge/talos`，是否沿用旧 npm 包名、如何衔接旧安装须在发布前确认，不能把清单当成已发布事实。
+- 冻结 pi `1.10.0`，周期性审 PR，不逐版跟进。扩展优先，必要时改宿主。是否 fork 取决于权限和性能证据，而非品牌。见 [稳定发行策略](upstream.md) 与 [数据目录](data-dir.md)。
+- 延用 pi 的界面，不复刻旧皮肤；审批、选择 Judge、撤销规则和管理网关属于核心功能，不随皮肤一起推迟。旧仓只读，不迁移旧数据，不引入 Mavis 宿主。
+- 当前 Auto 有人工兜底。无人值守、连续受阻阈值及自动停机不在本期。产品内 subagent 尚待评估，和开发时使用 DeepSeek 执行任务无关。
 
-- Talos II 是**冻结的 pi 1.10 风格发行版**，不是 pi 的每日跟随者。
-- 升级走**周期性评审 + 合并 PR**：开 `sync/pi-x.y.z` 分支合入上游 → 跑 pack smoke 与三包单测 → 再进 `main`。
-- 理由：Talos 的差异化在 pack 与权限语义上，上游频繁改 API/目录/协议时每日跟随只会放大回归面；
-  冻结基线使行为可预期、可回滚，出问题时能明确是 Talos 的 delta 还是上游的变更。
-- 当前基线：pi `1.10.0`（npm 精确依赖）。**没有**后来在计划里预想的 `talos-base-pi-1.10.0` 标签——
-  需要时再按 `docs/upstream.md` 补打，不要在文档里假装它已存在。
+## 起点：原型，未通过产品验收
 
-## 3. 刚需三项与一期不做
-
-| # | 能力 | 状态 |
-|---|---|---|
-| 1 | **permission-judge**：确定性规则 + LLM judge | **已落地最小可跑核**（见 `docs/permission-judge.md`） |
-| 2 | **provider-wizard**（BYOK）：写 `models.json` + 立即注册 | **已落地最小可跑核**（见 §5） |
-| 3 | **web-search**：Tavily → DeepSeek 链 | **已落地 keyed 双源链**；keyless 链未实现（§5） |
-| — | 全套 Talos TUI | **一期明确不做**。只留主题能力（后续） |
-| — | subagent | **一期明确不做**，不立项 |
-
-## 4. 当前仓库骨架（与实现一致）
-
-```text
-C:\DEV\develop\talos-ii\
-  package.json                  # 根包 talos-ii（private），dev:start / check / pack:build
-  pnpm-workspace.yaml
-  packages\
-    talos-cli\                  # @pakiknowledge/talos：wrapper，bin/talos.mjs 设置 env 后 spawn pi CLI
-    talos-pack\                 # @pakiknowledge/talos-pack：三个扩展，源码 src/ + 预编译 dist/
-      src\permission-judge\       rules.ts / judge.ts / extension.ts (+ 单测)
-      src\provider-wizard\        extension.ts / store.ts (+ 单测)
-      src\web-search\             extension.ts / sources.ts (+ 单测)
-  scripts\
-    build-pack.mjs              # 预编译 pack 到 dist/
-    dev-start.mjs               # 一键启动；--check 做无模型本地 smoke（version/help/dist 存在性）
-    install-local.mjs
-  docs\                         # 本计划、permission-judge、data-dir、upstream
-```
-
-## 5. 三个能力：已落地什么、还没落地什么
-
-### 5.1 permission-judge（已落地）
-
-- 入口：pi `tool_call` hook；确定性规则（`rules.ts`，hard=deny / soft=ask 两档）先行。
-- 规则后走 LLM judge：`ctx.modelRegistry.complete`，默认选**当前可用模型里最便宜的**（BYOK 继承，见 permission 文档）；
-  不起 agent session，避免 judge 递归触发权限。
-- judge 不可用 / 超时（默认 15s）/ 解析失败 → **fail-closed 为 ask**，无 UI 时默认拒绝。
-- 用户 deny 后落为**会话级规则**（`SessionRules`，按 tool+prefix 匹配），同类再撞直接 block 并说明“用户已拒绝”。
-- `/permission judge | session-rules list | session-rules delete` 可查看 judge、列出与清空会话规则。
-- 覆盖面：`bash` 命令面 + `read/write/edit` 路径面。未覆盖的工具/面不拦截（非 fail-closed 全覆盖）。
-
-### 5.2 provider-wizard（已落地最小闭环）
-
-- 命令形态：**单个 `/provider`**（不是计划早期的 `/provider add|test|list` 三命令）。
-- 交互收集 `name / baseUrl / api / apiKey / models` → 探测 `{baseUrl}/models` → 写 `models.json`（upsert）→
-  `pi.registerProvider` → `modelRegistry.refresh()`，当次运行可用（提示重启后 `/model` 可见）。
-- 无 UI 时拒绝并提示需交互模式。apiKey 可为字面量或 `$ENV` 引用，探测失败时提示手写模型 id 继续。
-- 未做：`/provider test|list` 独立命令、capabilities 标注、provider 增删改管理面。
-
-### 5.3 web-search（已落地 keyed 链，keyless 未落地）
-
-- 工具 `web_search`：参数为 `query / limit / recency`（与早期计划的 `count / freshness / search_type` 名称不同，**以实现为准**）。
-- 链路：`Tavily → DeepSeek` 顺序 fallback；无 key 的源跳过；失败聚合进 `details.failures`；
-  全部失败返回一条 `Error: ...` 文本结果。key 来源 `TAVILY_API_KEY` / `DEEPSEEK_API_KEY`。
-- **keyless 链未实现**（duckduckgo 等 adapter 均无）。keyless 默认关的隐私/ToS 立场不变，
-  实现时仍须用户显式 opt-in（如 `TALOS_WEB_SEARCH_KEYLESS=1`），不得默认启用。
-
-## 6. 启动与验证（当前可跑状态）
-
-- `node scripts/dev-start.mjs --check`（无模型本地检查）：`talos --version`、`talos --help`、
-  pack `dist` 三扩展产物存在性——实测三项通过。
-- 单元测试：pack 内含 permission-judge / provider-wizard / web-search 单测
-  （`node --test` 在 TS 源码上需经构建解析 `.js` 导入；**直接对源码跑有 2 个文件因模块解析失败**，属运行方式问题，未在本次文档任务内修复）。
-- 启动性能基准门（pack 启动 ≤ 1.5× 无扩展基线）**尚未实测记录**；`PI_SKIP_VERSION_CHECK=1`、`PI_TELEMETRY=0`
-  已在 wrapper 中默认关闭。
-
-## 7. 还没落地的缺步（按优先级）
-
-1. **补标签与同步记录**：如需 `talos-base-pi-1.10.0` 基线标签应实际打 tag 后再写入 `docs/upstream.md`；
-   当前无 tag，不可引用为既成事实。
-2. **keyless web-search 链**：明确 opt-in 方式后实现 adapter，不得默认把查询送第三方。
-3. **provider 独立 test/list 命令**：当前探测已内嵌在 wizard 流程，独立诊断命令缺失。
-4. **judge 覆盖面扩展**：把 10–20 条高价值规则之外的工具/写入面逐步纳入（当前仅 bash + read/write/edit）。
-5. **启动基准实测**：冷/热启动计时并记录，对 1.5× 门槛给出证据或优化。
-6. **发布**：npm/GitHub 发布不在本计划内；`install-local.mjs` 只做本地安装验证。
-
-## 8. 风险
-
-| 风险 | 缓解 |
+| 现有实现 | 不能据此推断 |
 |---|---|
-| 上游 1.x API/目录变动 | 冻结 1.10.0；升级走周期性 sync PR，不每日跟随 |
-| judge 递归 | judge 走 `modelRegistry.complete`，不启动 agent session |
-| 配置源头打架 | 只写 `models.json`；扩展只做向导与立即生效 |
-| 权限语义漂移 | 以现有单测为契约；扩规则前先跑回归 |
-| keyless 隐私/ToS | 默认关；opt-in 才启用；失败软降级 |
+| `packages/talos-cli` 委托 pi，显式加载 `packages/talos-pack` 的三个 JS 入口 | 不能证明 npm 安装后可用、启动不卡或权限已就绪 |
+| 权限规则、确认框、内存前缀拒绝、价格排序 | 没有主对话约束输入，未命中模式可直接放行；实际 Judge 调用、模型选择、等价重试和会话隔离未验收 |
+| `/provider` 文本向导、探测、写入及注册逻辑 | 未证明凭据引用、实时生效、真实对话和重启恢复；探测时直接使用输入字符串 |
+| `web_search` 的 Tavily → DeepSeek 路径 | 缺免配置后备；真实服务可用性、计费与结果质量未验收 |
 
----
+已知验证缺口：直接用 Node 跑 TS 源码时，两份扩展测试无法解析相邻 `.js` 模块。`--check` 不执行这些测试。没有模型调用证据时，不称 Judge 或搜索已可用。
 
-**一句话**：Talos II = 冻结的 pi 1.10 wrapper + `talos-pack` 三扩展；能跑的是权限核、BYOK 向导、keyed 双源搜索，
-缺的是 keyless 链、独立 provider 诊断、启动基准证据与发布。
+## 交付顺序
+
+每次只派一张任务单。下表是路线，不是一次性授权。每阶段先给可复核证据，再由用户决定是否进入下一阶段。
+
+| 阶段 | 要解决的问题 | 通过条件 |
+|---|---|---|
+| P0 权限可行性，先只读 | 冻结版 pi 能否在副作用前可靠拦截？ | 对照真实 pi 与旧 Talos，列清上下文、工具覆盖、Judge 调用、会话生命周期、审批 UI 和测试路径；明确扩展边界与最小改动建议 |
+| P1.0 离线执行对照 | 拦截是否真正阻止了副作用？ | 沿用现有任务单。原生对照、明确允许、拒绝、重试和硬禁令走真实工具管线。不能据此判定 Auto 已可用 |
+| P1.1 人工审批纵向切片 | 没有 Judge 时能否放心工作？ | 先跑通受管写操作：模式可见、人工审批含目标和范围、拒绝带指导、规则可查可删、重试不执行。以真实会话恢复和隔离证明状态归属，不先造通用引擎 |
+| P1.2 授权与操作范围 | 同一动作在不同授权下是否有不同结果？ | 从可信输入跟踪任务边界；覆盖读写、Shell、PowerShell、嵌套与未知工具的决策。跨工具等价和误封反例成对验收；不能识别的行为不得默许 |
+| P1.3 共享模型目录和 Auto | 换主模型或修改网关后谁还在审批？ | 以现有向导接入的网关为起点，完成可选 Judge、持久引用、失效降级、真实调用适配、脱敏和取消。主模型与 Judge 不重复录入密钥 |
+| P1.4 模式与规则完整体验 | 用户能否随时收回或改变权限？ | 验收三档与 Alt+M、授权范围预览、单条改删、持久化失败、并发与会话树。覆盖[权限契约](permission-judge.md)全部场景，人工试用和离线结果分列 |
+| P2 完整 BYOK | 用户能否不写 JSON 管理网关？ | 完成探测、手填、能力设置、测试、修改、删除。每次变更同时验证主模型与 Judge，不重新设计第二套目录 |
+| P3 搜索 | 搜索无需主模型管理服务商 | Tavily 优先，DeepSeek 按可用性降级，参考 oh-my-pi（`can1357/oh-my-pi`）评估并接入显式启用的无密钥后备；验证缺 key、超时、空结果、取消、来源引用和全失败提示 |
+| P4 稳定发行 | 用户能否只安装 Talos 并放心更新？ | 在隔离环境验证实际 npm 制品、跨平台入口、数据隔离、启动与故障路径、升级及回退；按[发行策略](upstream.md)检查。发布另行授权 |
+| 独立研究，不阻塞首版 | subagent 是否值得引入？ | 比较 pi 生态、omp、旧 mcode 的适用性和维护成本；确认委派不能扩大权限，能取消、控制成本并归还上下文。允许结论为不做 |
+
+P0 的静态调查支持先走扩展，不证明所有路径安全。P1.1 起每张执行单必须标注影响的用户入口、状态所有者、失败退路、可观察结果和反例。P1.4 是汇合验收，不是到那时才考虑交互。P1.0 之前或期间不改其验收口径。未完成的模式不可在菜单里伪装可用；缺少权限保护的构建不能作为稳定发行物。
+
+### 不能省略的体验
+
+- **BYOK**：输入网关与凭据 → 探测并选择模型，失败可手填 → 确认能力与兼容参数 → 测试、保存、修改 → 主模型与 Judge 立即共用，重启可恢复。不另存一份 Judge 密钥；不覆盖无关网关。真实计费测试须获许可。
+- **搜索**：只有一个 `web_search` 工具。无密钥不等于免费或私密。不得未经用户同意把查询转发到新的第三方；取消后停止降级。独立核对服务条款和接口，不依赖历史优惠。
+- **启动**：在第一条可运行链路记录基线，P4 再对比发行物。权限先就绪，非关键工作按需加载；不能用禁用权限来达成绩效指标。
+
+## 交接
+
+[当前任务单](handoff.md) 是独立执行会话的唯一派工入口。产品方向与阶段目标在本页维护；单次执行不能自行变更验收标准或启动下一阶段。
