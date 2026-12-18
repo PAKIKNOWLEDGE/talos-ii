@@ -17,6 +17,16 @@ export interface ModelsFile {
   [k: string]: unknown;
 }
 
+export interface ProviderForm {
+  id: string;
+  name?: string;
+  baseUrl: string;
+  api: string;
+  apiKey?: string;
+  models: Array<Record<string, unknown>>;
+  headers?: Record<string, string>;
+}
+
 export function modelsPath(agentDir: string): string {
   return join(agentDir, "models.json");
 }
@@ -37,4 +47,16 @@ export function writeProvider(agentDir: string, id: string, entry: ProviderEntry
   const p = modelsPath(agentDir);
   writeFileSync(p, JSON.stringify(file, null, 2) + "\n", "utf8");
   return file;
+}
+
+export function applyProviderForm(agentDir: string, form: ProviderForm): ModelsFile {
+  const entry: ProviderEntry = {
+    name: form.name ?? form.id,
+    baseUrl: form.baseUrl,
+    api: form.api,
+    ...(form.apiKey ? { apiKey: form.apiKey } : {}),
+    ...(form.headers ? { headers: form.headers } : {}),
+    models: form.models,
+  };
+  return writeProvider(agentDir, form.id, entry);
 }

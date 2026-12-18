@@ -25,6 +25,9 @@ export function createWebSearchExtension() {
       }),
       async execute(_id: string, args: any, signal?: AbortSignal) {
         const query = String(args?.query ?? "");
+        if (!query.trim()) {
+          return { content: [{ type: "text", text: "Error: query is required." }], details: { failures: [] } };
+        }
         const limit = typeof args?.limit === "number" ? args.limit : undefined;
         const recency = ["day", "week", "month", "year"].includes(String(args?.recency)) ? args.recency : undefined;
         const { results, failures } = await runChain({ query, limit, recency }, undefined, signal);

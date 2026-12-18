@@ -2,14 +2,48 @@
 // Enforcement point is pi's `tool_call` hook. Rules run first; when a rule
 // says `ask`, the configured judge decides allow/ask. A user deny writes a
 // session rule; the same tool+prefix is then blocked without prompting again.
+// The judge model is inherited from the configured BYOK models unless an
+// explicit selector is provided.
 
-import { matchCommand, matchPath } from "./rules.js";
-import { parseJudgeVerdict, renderJudgePrompt } from "./judge.js";
+import { matchCommand, matchPath } from "./rules.ts";
+import { parseJudgeVerdict, renderJudgePrompt } from "./judge.ts";
 
 type Pi = {
   on: (name: "tool_call", cb: (event: any, ctx: any) => Promise<any>) => void;
   registerCommand: (name: string, cmd: { description?: string; handler: (args: string, ctx: any) => Promise<void> }) => void;
 };
+
+export interface JudgeChoice {
+  provider: string;
+  id: string;
+}
+
+function modelCost(model: any): number {
+  const c = model?.cost;
+  if (!c || typeof c !== "object") return Number.POSITIVE_INFINITY;
+  const input = typeof c.input === "number" ? c.input : Number.POSITIVE_INFINITY;
+  const output = typeof c.output === "number" ? c.output : Number.POSITIVE_INFINITY;
+  return input + output;
+}
+
+export function chooseJudgeModel(ctx: any, explicit?: JudgeChoice): any | undefined {
+  const registry = ctx?.modelRegistry;
+  if (!registry) return undefined;
+  if (explicit) {
+    const found = registry.find?.(explicit.provider, explicit.id);
+    if (found) return found;
+  }
+  if (typeof registry.getAvailable !== "function") return undefined;
+  const models = registry.getAvailable() ?? [];
+  if (models.length === 0) return undefined;
+  // Prefer the cheapest available model: judge decisions are short and we do
+  // not want a high-cost main model silently handling every approval.
+  return [...models].sort((a, b) => {
+    const byCost = modelCost(a) - modelCost(b);
+    if (byCost !== 0) return byCost;
+    return `${a.provider}/${a.id}`.localeCompare(`${b.provider}/${b.id}`);
+  })[0];
+}
 
 export class SessionRules {
   private rules: Array<{ tool: string; prefix: string }> = [];
@@ -29,8 +63,10 @@ export class SessionRules {
 
 export function createPermissionJudgeExtension(deps?: {
   judge?: (req: { tool: string; command?: string; path?: string; reason: string; context: string }, ctx: any) => Promise<{ decision: "allow" | "ask"; reason: string }>;
-  judgeSelector?: (ctx: any) => { provider: string; id: string } | undefined;
+  judgeSelector?: JudgeChoice;
+  judgeChoice?: (ctx: any) => JudgeChoice | undefined;
   timeoutMs?: number;
+  failClosed?: boolean;
 }) {
   const sessionRules = new SessionRules();
   const timeoutMs = deps?.timeoutMs ?? 15000;
@@ -47,17 +83,20 @@ export function createPermissionJudgeExtension(deps?: {
         return { decision: "ask", reason: "Judge unavailable; ask." };
       }
     }
-    const sel = deps?.judgeSelector?.(ctx);
-    if (!sel || !ctx.modelRegistry?.find) return { decision: "ask", reason: "Judge unavailable; ask." };
-    const model = ctx.modelRegistry.find(sel.provider, sel.id);
-    if (!model) return { decision: "ask", reason: "Judge unavailable; ask." };
+    const selector = deps?.judgeSelector ?? deps?.judgeChoice?.(ctx);
+    const model = chooseJudgeModel(ctx, selector);
+    if (!model || !ctx.modelRegistry?.complete) return { decision: "ask", reason: "Judge unavailable; ask." };
     const prompt = renderJudgePrompt({ ...req, context: "" });
     try {
       const result = await Promise.race([
         ctx.modelRegistry.complete(model, { messages: [{ role: "user", content: prompt }] }, {}),
         new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), timeoutMs)),
       ]);
-      const text = typeof result === "string" ? result : result?.content?.[0]?.text ?? JSON.stringify(result ?? "");
+      const text = typeof result === "string"
+        ? result
+        : Array.isArray(result?.content)
+          ? result.content.map((part: any) => part.text ?? "").join("")
+          : JSON.stringify(result ?? "");
       const verdict = parseJudgeVerdict(text);
       return { decision: verdict.decision === "allow" ? "allow" : "ask", reason: verdict.reason };
     } catch {
@@ -80,7 +119,12 @@ export function createPermissionJudgeExtension(deps?: {
           await ctx.ui.notify("Session rules cleared.");
           return;
         }
-        await ctx.ui.notify("Usage: /permission session-rules list | delete");
+        if (a === "judge") {
+          const model = chooseJudgeModel(ctx, deps?.judgeSelector ?? deps?.judgeChoice?.(ctx));
+          await ctx.ui.notify(model ? `Judge: ${model.provider}/${model.id}` : "Judge: unavailable; ask.");
+          return;
+        }
+        await ctx.ui.notify("Usage: /permission judge | session-rules list | delete");
       },
     });
 
