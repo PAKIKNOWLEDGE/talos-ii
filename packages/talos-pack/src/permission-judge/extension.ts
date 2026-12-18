@@ -5,8 +5,8 @@
 // The judge model is inherited from the configured BYOK models unless an
 // explicit selector is provided.
 
-import { matchCommand, matchPath } from "./rules.ts";
-import { parseJudgeVerdict, renderJudgePrompt } from "./judge.ts";
+import { matchCommand, matchPath } from "./rules.js";
+import { parseJudgeVerdict, renderJudgePrompt } from "./judge.js";
 
 type Pi = {
   on: (name: "tool_call", cb: (event: any, ctx: any) => Promise<any>) => void;
